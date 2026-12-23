@@ -1,0 +1,13 @@
+# Optional AI components — install only what you need (each is large).
+# ASR (Windows/Linux CUDA or CPU; macOS CPU):
+faster-whisper>=1.0
+# ASR with Metal on Apple Silicon (alternative to faster-whisper):
+# pywhispercpp>=1.2
+# OCR (pick one; rapidocr is the lightest and ships its models inside the wheel):
+rapidocr_onnxruntime>=1.3
+# paddleocr>=2.8 ; paddlepaddle>=2.6
+# easyocr>=1.7
+# In-process GGUF translation (build with CUDA: CMAKE_ARGS="-DGGML_CUDA=on", Metal is default on macOS):
+# llama-cpp-python>=0.3
+# Transformers from hf-cache:
+# transformers>=4.44 ; torch ; accelerate

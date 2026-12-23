@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/build/
+backend/dist/
+backend/bin/
+.pytest_cache/
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+
+# Tauri / Rust
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+frontend/src-tauri/binaries/subtitlegen-engine*
+frontend/src-tauri/engine-dist/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+*.log
+
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+
+# Local media / large assets (use Git LFS if versioning is required)
+*.mp4
+*.mov
+*.psd
+*.ai
+*.blend
+*.safetensors
+*.gguf
+
+target/
+desktop-gpui/target/
+*.pdb
