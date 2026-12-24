@@ -8,7 +8,7 @@ import AboutPage from "./components/AboutPage";
 import ConsentModal from "./components/ConsentModal";
 import PreviewModal from "./components/PreviewModal";
 import SubtitleChoiceModal from "./components/SubtitleChoiceModal";
-import { StatusPill } from "./components/ui";
+import { Modal, StatusPill } from "./components/ui";
 
 type Tab = "paths" | "translation" | "model" | "log" | "about";
 
@@ -26,6 +26,7 @@ export default function App() {
   const [system, setSystem] = useState<SystemInfo | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [consentItem, setConsentItem] = useState<string | null>(null);
+  const [outputSettingsModal, setOutputSettingsModal] = useState(false);
 
   const [health, healthErr] = usePoll(() => api.get<{ ok: boolean }>("/api/health"), 3000);
   const online = !!health && !healthErr;
@@ -123,10 +124,16 @@ export default function App() {
             />
           )}
           {tab === "translation" && (
-            <div className="space-y-6">
-              <Dashboard view="progress" job={job} settings={settings} saveSettings={saveSettings} onConsent={setConsentItem} refreshJob={refreshJob} onReloadSettings={loadStatic} />
-              <SettingsPage view="translation" settings={settings} saveSettings={saveSettings} status={status} caps={caps} onConsent={setConsentItem} />
-            </div>
+            <Dashboard
+              view="progress"
+              job={job}
+              settings={settings}
+              saveSettings={saveSettings}
+              onConsent={setConsentItem}
+              refreshJob={refreshJob}
+              onReloadSettings={loadStatic}
+              onOpenOutputSettings={() => setOutputSettingsModal(true)}
+            />
           )}
           {tab === "model" && <SettingsPage view="model" settings={settings} saveSettings={saveSettings} status={status} caps={caps} onConsent={setConsentItem} />}
           {tab === "log" && <AuditLog />}
@@ -139,6 +146,11 @@ export default function App() {
         </footer>
       </div>
 
+      {outputSettingsModal && (
+        <Modal title="✍️ إعدادات الترجمة والمخرجات" wide onClose={() => setOutputSettingsModal(false)}>
+          <SettingsPage view="translation" settings={settings} saveSettings={saveSettings} status={status} caps={caps} onConsent={setConsentItem} />
+        </Modal>
+      )}
       {consentItem && <ConsentModal itemId={consentItem} onClose={(done) => { setConsentItem(null); if (done) loadStatic(); }} />}
       {job?.status === "awaiting_subtitle_choice" && job.subtitle_prompt && (
         <SubtitleChoiceModal prompt={job.subtitle_prompt} onDone={refreshJob} />

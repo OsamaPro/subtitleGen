@@ -31,7 +31,24 @@ export default function SettingsPage({ settings: s, saveSettings: save, status, 
   const [ejectTone, setEjectTone] = useState<"info" | "ok" | "warn" | "err">("info");
   const [ejecting, setEjecting] = useState(false);
   const [switchPending, setSwitchPending] = useState<{ kind: "gguf" | "hf"; newPath: string; newLabel: string } | null>(null);
+  const [promptModal, setPromptModal] = useState(false);
+  const [promptText, setPromptText] = useState("");
+  const [defaultPromptText, setDefaultPromptText] = useState("");
+  const [promptSaving, setPromptSaving] = useState(false);
+  const [promptMsg, setPromptMsg] = useState("");
   const [runtime, , refreshRuntime] = usePoll(() => api.get<RuntimeInfo>("/api/models/runtime"), 3000);
+
+  const openPromptModal = async () => {
+    setPromptMsg("");
+    setPromptModal(true);
+    try {
+      const r = await api.get<{ default_prompt: string; active_prompt: string; is_custom: boolean }>("/api/translation/prompt");
+      setDefaultPromptText(r.default_prompt);
+      setPromptText(r.active_prompt);
+    } catch (e) {
+      setPromptMsg((e as Error).message);
+    }
+  };
 
   const notify = (msg: string, tone: "info" | "ok" | "warn" | "err" = "info") => {
     setEjectMsg(msg); setEjectTone(tone);
@@ -1003,9 +1020,19 @@ export default function SettingsPage({ settings: s, saveSettings: save, status, 
         </section>
       )}
 
+      {showTranslation && (<>
       {/* ---------- translation / output ---------- */}
       <section className="card space-y-4 xl:col-span-2">
-        <h3 className="font-semibold">✍️ الترجمة والمخرجات</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">✍️ الترجمة والمخرجات</h3>
+          <button
+            type="button"
+            onClick={openPromptModal}
+            className="btn-ghost border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
+          >
+            📝 عرض برومبت الترجمة {s.custom_system_prompt?.trim() ? "(معدّل)" : ""}
+          </button>
+        </div>
         <div className="grid gap-4 md:grid-cols-4">
           <Field label="أسطر لكل دفعة"><input {...num("batch_size")} /></Field>
           <Field label="أسطر السياق"><input {...num("context_lines")} /></Field>
@@ -1016,14 +1043,14 @@ export default function SettingsPage({ settings: s, saveSettings: save, status, 
           <textarea rows={3} {...text("custom_prompt", false)} placeholder="مثال: استخدم الفصحى المبسطة، لا تترجم أسماء الأعلام…" />
         </Field>
         <Toggle checked={s.srt_bom} onChange={(v) => save({ srt_bom: v })} label="إضافة BOM لملف UTF-8 (لبعض المشغلات القديمة)" />
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3">
+        <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-2">
           <Toggle
-            checked={!!s.shutdown_on_complete}
-            onChange={(v) => save({ shutdown_on_complete: v })}
-            label="⚡ إطفاء جهاز الكمبيوتر إجبارياً وإغلاق أي برامج عند الانتهاء من عملية الترجمة بالكامل"
+            checked={s.two_stage_english ?? true}
+            onChange={(v) => save({ two_stage_english: v })}
+            label="🔁 الترجمة عبر الإنجليزية كوسيط (اللغة الأم ← الإنجليزية ← العربية)"
           />
-          <p className="mt-1 text-[11px] text-rose-300/80">
-            تنبيه: سيتم إغلاق جميع البرامج وإطفاء الجهاز تلقائياً بعد 15 ثانية من اكتمال جميع المجلدات في الطابور.
+          <p className="text-[11px] text-slate-400">
+            عند إيقاف هذا الخيار تتم الترجمة مباشرةً من اللغة الأم إلى العربية. عند تفعيله تُحفظ الترجمة الإنجليزية المرحلية في مجلد <code className="ltr">lang/</code> ثم تُترجم إلى العربية.
           </p>
         </div>
       </section>
@@ -1051,6 +1078,65 @@ export default function SettingsPage({ settings: s, saveSettings: save, status, 
         </ul>
       </div>
     </section>
+  )
+}
+
+{
+  promptModal && (
+    <Modal title="📝 برومبت الترجمة الكامل (قابل للتعديل)" wide onClose={() => setPromptModal(false)}>
+      <div className="space-y-3 text-xs">
+        <p className="text-slate-400">
+          هذا هو النص الكامل (System Prompt) الذي يُرسل للنموذج أثناء الترجمة. يمكنك تعديله بحرية أو إضافة تعليماتك، وسيتم حفظه في ملف الإعدادات لاستخدامه في كل عمليات الترجمة القادمة.
+        </p>
+        <textarea
+          rows={14}
+          value={promptText}
+          onChange={(e) => setPromptText(e.target.value)}
+          className="input ltr w-full resize-y font-mono text-xs leading-relaxed"
+        />
+        {promptMsg && (
+          <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-200">{promptMsg}</p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            disabled={promptSaving}
+            onClick={async () => {
+              setPromptSaving(true);
+              try {
+                await save({ custom_system_prompt: "" });
+                setPromptText(defaultPromptText);
+                setPromptMsg("✓ تمت استعادة البرومبت الافتراضي بنجاح.");
+              } finally {
+                setPromptSaving(false);
+              }
+            }}
+            className="btn-ghost border-amber-500/40 text-amber-200 hover:bg-amber-500/10"
+          >
+            ↩️ استعادة الافتراضي
+          </button>
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setPromptModal(false)}>إغلاق</button>
+            <button
+              type="button"
+              disabled={promptSaving || !promptText.trim()}
+              onClick={async () => {
+                setPromptSaving(true);
+                try {
+                  await save({ custom_system_prompt: promptText.trim() });
+                  setPromptMsg("✓ تم حفظ البرومبت المخصص وسيُستخدم في جميع عمليات الترجمة القادمة.");
+                } finally {
+                  setPromptSaving(false);
+                }
+              }}
+              className="btn-primary px-5"
+            >
+              {promptSaving ? "⏳ جاري الحفظ…" : "💾 حفظ البرومبت"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

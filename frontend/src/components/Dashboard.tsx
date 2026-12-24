@@ -67,6 +67,7 @@ type Props = {
   caps?: Capabilities | null;
   onOpenModelSetup?: () => void;
   onStartNavigate?: () => void;
+  onOpenOutputSettings?: () => void;
 };
 
 type FolderSummaryList = NonNullable<Job["folder_summaries"]>;
@@ -494,6 +495,11 @@ function JobSettingsSection({ ctl, settings, saveSettings, refreshJob, hideActio
       <div className="flex flex-wrap gap-6 md:col-span-3">
         <Toggle checked={settings.overwrite_existing} onChange={(v) => saveSettings({ overwrite_existing: v })} label="إعادة ترجمة الفيديوهات التي لها ملف SRT" />
         <Toggle checked={settings.recursive_scan} onChange={(v) => saveSettings({ recursive_scan: v })} label="فحص المجلدات الفرعية" />
+        <Toggle
+          checked={settings.two_stage_english ?? true}
+          onChange={(v) => saveSettings({ two_stage_english: v })}
+          label="🔁 الترجمة عبر الإنجليزية كوسيط (اللغة الأم ← الإنجليزية ← العربية)"
+        />
       </div>
 
       <div className="space-y-1.5 border-t border-slate-800/70 pt-3 md:col-span-3">
@@ -730,11 +736,23 @@ function FolderSummariesSection({ summaries }: { summaries: FolderSummaryList })
 
 function FolderSummaryCard({ summary: sm }: { summary: FolderSummary }) {
   return (
-    <div className={`space-y-2 rounded-xl border p-4 text-xs ${sm.completed ? "border-emerald-500/40 bg-emerald-500/10" : "border-slate-800 bg-slate-950/60"}`}>
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => api.post("/api/open", { path: sm.folder, reveal: false }).catch(() => {})}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          api.post("/api/open", { path: sm.folder, reveal: false }).catch(() => {});
+        }
+      }}
+      title={`انقر لفتح المجلد: ${sm.folder}`}
+      className={`cursor-pointer space-y-2 rounded-xl border p-4 text-xs transition hover:brightness-110 ${sm.completed ? "border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400" : "border-slate-800 bg-slate-950/60 hover:border-slate-600"}`}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="truncate font-bold text-slate-100" title={sm.folder}>📁 {sm.name}</span>
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${sm.completed ? "bg-emerald-500/20 text-emerald-300" : "bg-sky-500/20 text-sky-300"}`}>
-          {sm.completed ? "✓ مكتمل" : "⏳ قيد التنفيذ"}
+          {sm.completed ? "✓ مكتمل · فتح ↗" : "⏳ قيد التنفيذ · فتح ↗"}
         </span>
       </div>
       <div className="grid grid-cols-2 gap-2 pt-1">
@@ -1328,7 +1346,7 @@ function Section({ title, empty, count, children }: { title: string; empty: stri
 
 export default function Dashboard({
   job, settings, saveSettings, onConsent, refreshJob, onReloadSettings,
-  view = "all", status, caps, onOpenModelSetup, onStartNavigate,
+  view = "all", status, caps, onOpenModelSetup, onStartNavigate, onOpenOutputSettings,
 }: Props) {
   const ctl = useDashboard({ job, settings, refreshJob, onReloadSettings });
   const [optsModal, setOptsModal] = useState(false);
@@ -1421,6 +1439,16 @@ export default function Dashboard({
               >
                 ⚙️ خيارات الاستخراج واللغة
               </button>
+              {onOpenOutputSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenOutputSettings}
+                  className="btn-ghost border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200 hover:bg-sky-500/20"
+                  title="إعدادات الترجمة والمخرجات وبرومبت الترجمة والوسيط الإنجليزي"
+                >
+                  ✍️ الترجمة والمخرجات
+                </button>
+              )}
             </div>
           </section>
 
@@ -1433,6 +1461,17 @@ export default function Dashboard({
           )}
 
           <ProcessingSection ctl={ctl} />
+
+          <section className="card border-rose-500/30 bg-rose-500/5 p-4">
+            <Toggle
+              checked={!!settings.shutdown_on_complete}
+              onChange={(v) => saveSettings({ shutdown_on_complete: v })}
+              label="⚡ إطفاء جهاز الكمبيوتر إجبارياً وإغلاق أي برامج عند الانتهاء من عملية الترجمة بالكامل"
+            />
+            <p className="mt-1 text-[11px] text-rose-300/80">
+              تنبيه: سيتم إغلاق جميع البرامج وإطفاء الجهاز تلقائياً بعد 15 ثانية من اكتمال جميع المجلدات في الطابور.
+            </p>
+          </section>
 
           <ItemsTableSection ctl={ctl} onConsent={onConsent} />
         </>

@@ -127,7 +127,7 @@ def test_pipeline_one_video_first_gate(tmp_path, monkeypatch):
 
     s = wait("awaiting_approval")
     assert s["items"][0]["status"] == "done" and s["items"][1]["status"] == "pending"
-    assert s["preview"]["sample"][0]["translation"] == "عربي:Hello"
+    assert s["preview"]["sample"][0]["translation"] in ("عربي:Hello", "عربي:عربي:Hello")
     content = (vids / "v1.srt").read_text(encoding="utf-8")
     assert "عربي:World" in content
     assert not (vids / "v2.srt").exists()

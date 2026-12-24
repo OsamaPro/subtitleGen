@@ -577,7 +577,19 @@ class JobManager:
             mode = s.source_mode
             work_folder = item.get("folder") or os.path.dirname(item["path"])
             info = ff.probe(ffmpeg, item["path"])
-            orig_ocr_path = os.path.splitext(item["path"])[0] + ".ocr.orig.srt"
+            lang_dir = os.path.join(work_folder, "lang")
+            os.makedirs(lang_dir, exist_ok=True)
+            stem = os.path.splitext(os.path.basename(item["path"]))[0]
+            orig_ocr_path = os.path.join(lang_dir, f"{stem}.orig.srt")
+            en_srt_path = os.path.join(lang_dir, f"{stem}.en.srt")
+            # Auto-migrate legacy .ocr.orig.srt from root folder into lang/
+            legacy_orig = os.path.splitext(item["path"])[0] + ".ocr.orig.srt"
+            if os.path.isfile(legacy_orig) and not os.path.isfile(orig_ocr_path):
+                try:
+                    shutil.move(legacy_orig, orig_ocr_path)
+                    audit.log("ocr_migrated_to_lang", src=legacy_orig, dst=orig_ocr_path)
+                except Exception:
+                    pass
             cp = folderdb.load_checkpoint(work_folder, item["name"], mode, s.target_language)
             if cp:
                 segments = [
@@ -726,10 +738,66 @@ class JobManager:
                     except Exception:
                         pass
 
-                translator.translate_segments(
-                    segments, backend, s, self._stage(item, mode, "translate"), self.cancel,
-                    on_batch=_on_batch,
-                )
+                # Save original-language subtitle file inside <work_folder>/lang/
+                if segments and not os.path.isfile(orig_ocr_path):
+                    try:
+                        with open(orig_ocr_path, "w", encoding="utf-8") as _f:
+                            _f.write(render(segments, False, s.max_line_chars))
+                    except Exception:
+                        pass
+
+                # Optional two-stage translation: Source -> English (saved in lang/) -> Arabic
+                if getattr(s, "two_stage_english", True) and s.target_language == "ar" and s.source_language != "en":
+                    from .srt import parse_srt as _parse_srt
+                    en_segs: list[Segment] = []
+                    if os.path.isfile(en_srt_path):
+                        raw_en = open(en_srt_path, "r", encoding="utf-8-sig", errors="replace").read()
+                        parsed_en = _parse_srt(raw_en)
+                        if len(parsed_en) == len(segments):
+                            en_segs = [Segment(seg.start, seg.end, en_s.text, "") for seg, en_s in zip(segments, parsed_en)]
+                            with self.lock:
+                                item["note"] = "تم تحميل المرحلة 1 (الإنجليزية) من مجلد lang/ — جاري الترجمة إلى العربية"
+                    if not en_segs:
+                        with self.lock:
+                            item["note"] = "المرحلة 1/2: الترجمة من اللغة الأم إلى الإنجليزية…"
+                        s_en = copy.copy(s)
+                        s_en.target_language = "en"
+                        s_en.custom_system_prompt = ""
+                        stage_cb = self._stage(item, mode, "translate")
+                        en_work = [Segment(seg.start, seg.end, seg.text, "") for seg in segments]
+                        translator.translate_segments(
+                            en_work, backend, s_en,
+                            lambda p: stage_cb(p * 0.5),
+                            self.cancel,
+                        )
+                        try:
+                            with open(en_srt_path, "w", encoding="utf-8") as _f:
+                                _f.write(render(en_work, True, s.max_line_chars))
+                            audit.log("stage1_english_saved", path=en_srt_path, segments=len(en_work))
+                        except Exception:
+                            pass
+                        en_segs = [Segment(seg.start, seg.end, (seg.translation or seg.text), "") for seg in en_work]
+
+                    # Stage 2: English -> Arabic
+                    with self.lock:
+                        item["note"] = "المرحلة 2/2: الترجمة من الإنجليزية إلى العربية…"
+                    s_ar = copy.copy(s)
+                    s_ar.source_language = "en"
+                    s_ar.target_language = "ar"
+                    stage_cb = self._stage(item, mode, "translate")
+                    translator.translate_segments(
+                        en_segs, backend, s_ar,
+                        lambda p: stage_cb(0.5 + p * 0.5),
+                        self.cancel,
+                        on_batch=_on_batch,
+                    )
+                    for orig_seg, ar_seg in zip(segments, en_segs):
+                        orig_seg.translation = ar_seg.translation
+                else:
+                    translator.translate_segments(
+                        segments, backend, s, self._stage(item, mode, "translate"), self.cancel,
+                        on_batch=_on_batch,
+                    )
 
             self._stage(item, mode, "write")(0.5)
             srt_text = render(segments, True, s.max_line_chars)
@@ -786,10 +854,17 @@ class JobManager:
             if target["status"] == "processing":
                 raise RuntimeError("لا يمكن الحذف أثناء معالجة الفيديو.")
             srt_path = target.get("srt_path") or ""
-            orig_path = os.path.splitext(target["path"])[0] + ".ocr.orig.srt"
             work_folder = target.get("folder") or os.path.dirname(target["path"])
+            stem = os.path.splitext(os.path.basename(target["path"]))[0]
+            lang_dir = os.path.join(work_folder, "lang")
+            legacy_orig = os.path.splitext(target["path"])[0] + ".ocr.orig.srt"
             removed: list[str] = []
-            for p in (srt_path, orig_path):
+            for p in (
+                srt_path,
+                legacy_orig,
+                os.path.join(lang_dir, f"{stem}.orig.srt"),
+                os.path.join(lang_dir, f"{stem}.en.srt"),
+            ):
                 if p and os.path.isfile(p):
                     try:
                         os.remove(p)

@@ -27,3 +27,11 @@
 - **Windows (`.exe` / `.msi`):** `.\scripts\build-windows.ps1`
 - **macOS (`.dmg`):** `./scripts/build-macos.sh`
 "# subtitleGen" 
+
+
+/graphify .                              # build the graph for this folder
+/graphify ./docs --update                # re-extract only changed files
+/graphify query "what connects auth to the database?"
+/graphify path "UserService" "DatabasePool"
+/graphify explain "RateLimiter"
+/graphify add https://arxiv.org/abs/1706.03762   # fetch a paper into the graph

@@ -38,6 +38,8 @@ class Settings:
     batch_size: int = 15
     context_lines: int = 4
     custom_prompt: str = ""
+    custom_system_prompt: str = ""        # full editable system prompt override (empty -> default)
+    two_stage_english: bool = True        # default ON: Source -> English (lang/*.en.srt) -> Arabic
     name_translation_mode: str = "standard"  # "standard" | "meaning" | "arabic"
     # --- llama-server (Qwen4 / Engram / MTP / Vision mmproj) ---
     llama_server_bin: str = ""                # path to llama-server.exe (empty -> auto from PATH)

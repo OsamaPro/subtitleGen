@@ -305,9 +305,15 @@ _NAME_RULES = {
 }
 
 
-def _system_prompt(target: str, source: str, custom: str, name_mode: str = "standard") -> str:
+def _system_prompt(target: str, source: str, custom: str, name_mode: str = "standard",
+                   custom_system_prompt: str = "") -> str:
     src = LANG_NAMES.get(source, source)
     tgt = LANG_NAMES.get(target, target)
+    if (custom_system_prompt or "").strip():
+        p = custom_system_prompt.strip().replace("{source}", src).replace("{target}", tgt)
+        if custom.strip():
+            p += "\nAdditional instructions: " + custom.strip()
+        return p
     name_rule = _NAME_RULES.get(name_mode, _NAME_RULES["standard"])
     arabic_rule = ""
     if target == "ar":
@@ -508,7 +514,8 @@ def translate_segments(segments: list[Segment], backend: Backend, s,
     if not segments:
         return segments
     sysmsg = _system_prompt(s.target_language, s.source_language, s.custom_prompt,
-                            getattr(s, "name_translation_mode", "standard"))
+                            getattr(s, "name_translation_mode", "standard"),
+                            getattr(s, "custom_system_prompt", ""))
     bs = max(1, int(s.batch_size))
     ctx_n = max(0, int(s.context_lines))
     total = len(segments)
@@ -606,7 +613,8 @@ def translate_line(text: str, s, before: list[tuple[str, str]] | None = None,
     """Translate a single cue on demand (manual fix for lines the model skipped)."""
     backend = get_backend(s)
     sysmsg = _system_prompt(s.target_language, s.source_language, s.custom_prompt,
-                            getattr(s, "name_translation_mode", "standard"))
+                            getattr(s, "name_translation_mode", "standard"),
+                            getattr(s, "custom_system_prompt", ""))
     ctx_b = [Segment(0, 0, src, tr) for src, tr in (before or [])]
     ctx_a = [Segment(0, 0, t) for t in (after or [])]
     return _single(backend, sysmsg, text, s.target_language, ctx_before=ctx_b, ctx_after=ctx_a)

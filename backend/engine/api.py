@@ -388,6 +388,22 @@ def job_reorder_item(b: ReorderItemBody):
         _err(e)
 
 
+@app.get("/api/translation/prompt")
+def get_translation_prompt():
+    s = st.load()
+    default_p = translator._system_prompt(
+        s.target_language, s.source_language, s.custom_prompt,
+        getattr(s, "name_translation_mode", "standard"),
+        custom_system_prompt="",
+    )
+    custom_p = (getattr(s, "custom_system_prompt", "") or "").strip()
+    return {
+        "default_prompt": default_p,
+        "active_prompt": custom_p or default_p,
+        "is_custom": bool(custom_p),
+    }
+
+
 # ------------------------------------------------------------------ SRT editor (view / edit / translate one line)
 class SrtCue(BaseModel):
     start: float
@@ -413,7 +429,34 @@ def srt_load(path: str):
         _err(FileNotFoundError(f"ملف الترجمة غير موجود: {path}"), 404)
     raw = p.read_bytes().decode("utf-8-sig", errors="replace")
     segs = parse_srt(raw)
-    return {"path": str(p), "cues": [{"start": x.start, "end": x.end, "text": x.text} for x in segs]}
+
+    # Load intermediate original-language and English SRTs from <folder>/lang/ if present
+    lang_dir = p.parent / "lang"
+    orig_p = lang_dir / f"{p.stem}.orig.srt"
+    if not orig_p.is_file():
+        legacy = p.parent / f"{p.stem}.ocr.orig.srt"
+        if legacy.is_file():
+            orig_p = legacy
+    en_p = lang_dir / f"{p.stem}.en.srt"
+
+    orig_segs = parse_srt(orig_p.read_bytes().decode("utf-8-sig", errors="replace")) if orig_p.is_file() else []
+    en_segs = parse_srt(en_p.read_bytes().decode("utf-8-sig", errors="replace")) if en_p.is_file() else []
+
+    cues = []
+    for i, x in enumerate(segs):
+        cues.append({
+            "start": x.start,
+            "end": x.end,
+            "text": x.text,
+            "orig": orig_segs[i].text if i < len(orig_segs) else "",
+            "en": en_segs[i].text if i < len(en_segs) else "",
+        })
+    return {
+        "path": str(p),
+        "has_orig": bool(orig_segs),
+        "has_en": bool(en_segs),
+        "cues": cues,
+    }
 
 
 @app.put("/api/srt")

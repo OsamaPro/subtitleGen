@@ -33,6 +33,8 @@ export type Settings = {
   generation_preset?: "non_thinking" | "thinking" | "custom";
   reasoning_mode?: "off" | "on" | "auto";
   batch_size: number; context_lines: number; custom_prompt: string;
+  custom_system_prompt?: string;
+  two_stage_english?: boolean;
   name_translation_mode?: "standard" | "meaning" | "arabic";
   llama_server_bin?: string;
   llama_server_port?: number;
